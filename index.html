@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>攻城戰戰略地圖 | 據點連通與公會佔領規劃</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-icon">🏰</span>
+        <div>
+          <h1>攻城戰戰略地圖</h1>
+          <p class="subtitle">21 據點連通圖 · 公會佔領規劃（最多 8 個公會）</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="mode-toggle" role="group" aria-label="操作模式">
+          <button id="btnModeInspect" class="btn btn-sm active" title="點擊據點查看連通關係並指派公會">
+            🔍 檢視 / 指派
+          </button>
+          <button id="btnModePaint" class="btn btn-sm" title="選擇公會後，直接點擊地圖據點快速塗色">
+            🖌️ 快速塗色
+          </button>
+        </div>
+
+        <label class="toggle-chip" title="顯示所有據點之間的道路連通線">
+          <input type="checkbox" id="chkShowEdges" checked />
+          <span>顯示連通線</span>
+        </label>
+
+        <div class="divider"></div>
+
+        <button id="btnExportPng" class="btn btn-sm btn-primary" title="將目前佔領狀況匯出為圖片">
+          📷 匯出戰略圖
+        </button>
+        <button id="btnExportJson" class="btn btn-sm" title="匯出 JSON 配置檔">
+          📤 匯出設定
+        </button>
+        <button id="btnImportJson" class="btn btn-sm" title="匯入 JSON 配置檔">
+          📥 匯入設定
+        </button>
+        <input type="file" id="fileImportJson" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-layout">
+      <!-- Map Viewport -->
+      <section class="map-section">
+        <div class="map-toolbar">
+          <div class="zoom-controls">
+            <button id="btnZoomOut" class="btn-icon" title="縮小">－</button>
+            <span id="zoomLabel">100%</span>
+            <button id="btnZoomIn" class="btn-icon" title="放大">＋</button>
+            <button id="btnZoomReset" class="btn btn-xs" title="重設視角與縮放">適應畫面</button>
+          </div>
+          <div class="map-hint" id="mapHint">
+            滾輪縮放、拖曳平移 · 點擊據點查看詳細資訊與設定佔領
+          </div>
+        </div>
+
+        <div class="map-viewport" id="mapViewport">
+          <div class="map-stage" id="mapStage">
+            <img
+              id="mapImage"
+              src="攻城戰地圖.png"
+              alt="攻城戰地圖"
+              draggable="false"
+            />
+            <!-- SVG Layer for connections and highlights -->
+            <svg
+              id="mapSvg"
+              class="map-svg"
+              viewBox="0 0 2864 2560"
+              preserveAspectRatio="none"
+            ></svg>
+            <!-- White rectangle guild name overlays & node hitboxes -->
+            <div id="mapNodesLayer" class="map-nodes-layer"></div>
+          </div>
+        </div>
+
+        <!-- Legend bar -->
+        <div class="map-legend">
+          <span class="legend-item"><i class="dot tier-high"></i> 高級據點 (1)</span>
+          <span class="legend-item"><i class="dot tier-mid"></i> 中級據點 (4)</span>
+          <span class="legend-item"><i class="dot tier-low"></i> 低級據點 (16)</span>
+          <span class="legend-sep">|</span>
+          <span class="legend-item"><i class="ring ring-selected"></i> 已選取據點</span>
+          <span class="legend-item"><i class="ring ring-neighbor"></i> 連通鄰接據點</span>
+        </div>
+      </section>
+
+      <!-- Right Sidebar -->
+      <aside class="sidebar">
+        <!-- Guild Management -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>🛡️ 公會管理 <span id="guildCountBadge" class="badge">0 / 8</span></h2>
+            <button id="btnLoadSample" class="btn btn-xs" title="載入範例公會與佔領配置">載入範例</button>
+          </div>
+
+          <form id="addGuildForm" class="add-guild-form">
+            <input
+              type="color"
+              id="guildColorInput"
+              value="#e63946"
+              title="選擇公會代表色"
+            />
+            <input
+              type="text"
+              id="guildNameInput"
+              placeholder="輸入公會名稱（最多12字）"
+              maxlength="12"
+              required
+            />
+            <button type="submit" id="btnAddGuild" class="btn btn-primary btn-sm">新增</button>
+          </form>
+
+          <div id="guildList" class="guild-list">
+            <!-- Guild cards rendered here -->
+          </div>
+        </section>
+
+        <!-- Selected Node Inspector -->
+        <section class="panel" id="nodeInspectorPanel">
+          <div class="panel-header">
+            <h2>📍 據點資訊</h2>
+            <span id="selectedTierBadge" class="tier-badge hidden"></span>
+          </div>
+          <div id="nodeInspectorBody" class="inspector-body">
+            <p class="empty-hint">請點擊地圖上的任意據點或白格欄位，查看連通關係並設定佔領公會。</p>
+          </div>
+        </section>
+
+        <!-- Territory Summary -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>📊 戰況統計</h2>
+            <button id="btnClearOccupations" class="btn btn-xs btn-danger-ghost" title="清除所有據點的佔領狀態">
+              重置佔領
+            </button>
+          </div>
+          <div id="statsBody" class="stats-body">
+            <!-- Stats rendered here -->
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
