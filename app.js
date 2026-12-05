@@ -764,10 +764,10 @@
 
   btnLoadSample.addEventListener('click', () => {
     state.guilds = [
-      { id: 'g_1', name: '蒼穹騎士團', color: '#2563eb' },
-      { id: 'g_2', name: '烈焰戰盟', color: '#e63946' },
-      { id: 'g_3', name: '翡翠守護者', color: '#16a34a' },
-      { id: 'g_4', name: '黃金黎明', color: '#d97706' },
+      { id: 'g_1', name: '阿戈爾深海獵人', color: '#2563eb' },
+      { id: 'g_2', name: '大炎禁衛軍', color: '#e63946' },
+      { id: 'g_3', name: '卡西米爾騎士團', color: '#16a34a' },
+      { id: 'g_4', name: '烏薩斯內衛', color: '#d97706' },
     ];
     state.occupations = {
       low1: 'g_1',
