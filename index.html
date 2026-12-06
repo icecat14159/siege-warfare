@@ -26,6 +26,9 @@
           <button id="btnModePaint" class="btn btn-sm" title="選擇公會後，直接點擊地圖據點快速塗色">
             🖌️ 快速塗色
           </button>
+          <button id="btnModeArrow" class="btn btn-sm" title="選擇公會後，繪製戰略宣戰箭頭（會畫入匯出圖）">
+            🏹 戰略指示
+          </button>
         </div>
 
         <label class="toggle-chip" title="顯示所有據點之間的道路連通線">
@@ -147,6 +150,71 @@
           </div>
           <div id="statsBody" class="stats-body">
             <!-- Stats rendered here -->
+          </div>
+        </section>
+
+        <!-- Strategy Arrows Panel -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>🏹 戰略指示圖 <span id="arrowCountBadge" class="badge">0</span></h2>
+            <button id="btnClearArrows" class="btn btn-xs btn-danger-ghost" title="清除所有戰略指示箭頭">
+              清除箭頭
+            </button>
+          </div>
+          <div class="arrow-controls">
+            <select id="arrowGuildSelect" class="select-input" title="選擇要繪製戰略指示的公會"></select>
+            <button id="btnStartArrowMode" class="btn btn-xs btn-primary">開始繪製</button>
+          </div>
+          <div id="arrowList" class="arrow-list">
+            <p class="empty-hint">選擇公會後點擊「開始繪製」，可從該公會據點畫箭頭至鄰近非該公會據點（若無據點可對任意低級據點宣戰）。</p>
+          </div>
+        </section>
+
+        <!-- Strategy Calculator Panel -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>🧮 戰略計算 <span class="badge">不匯出</span></h2>
+            <button id="btnClearCalc" class="btn btn-xs" title="清除地圖上的計算路徑標示">清除標示</button>
+          </div>
+
+          <div class="calc-tabs">
+            <button id="tabCalcSingle" class="btn btn-xs active">單點最小步數</button>
+            <button id="tabCalcAnnihilate" class="btn btn-xs">殲滅最小步數</button>
+          </div>
+
+          <!-- Single Target Calc -->
+          <div id="calcSinglePane" class="calc-pane">
+            <div class="calc-field">
+              <label>進攻公會</label>
+              <select id="calcSingleGuild" class="select-input"></select>
+            </div>
+            <div class="calc-field">
+              <label>目標據點（非該公會）</label>
+              <select id="calcSingleTarget" class="select-input"></select>
+            </div>
+            <button id="btnRunSingleCalc" class="btn btn-sm btn-primary">計算最小步數</button>
+            <div id="calcSingleResult" class="calc-result"></div>
+          </div>
+
+          <!-- Alliance Annihilation Calc -->
+          <div id="calcAnnihilatePane" class="calc-pane hidden">
+            <div class="calc-field">
+              <label>賽制（每公會每回合上限）</label>
+              <select id="calcRuleLimit" class="select-input">
+                <option value="2">預賽（每回合最多 2 個據點）</option>
+                <option value="3">正式賽（每回合最多 3 個據點）</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label>我方同盟公會（可複選）</label>
+              <div id="calcAllyCheckboxes" class="calc-checkbox-grid"></div>
+            </div>
+            <div class="calc-field">
+              <label>敵對公會（可複選）</label>
+              <div id="calcEnemyCheckboxes" class="calc-checkbox-grid"></div>
+            </div>
+            <button id="btnRunAnnihilateCalc" class="btn btn-sm btn-primary">計算殲滅最小步數</button>
+            <div id="calcAnnihilateResult" class="calc-result"></div>
           </div>
         </section>
       </aside>

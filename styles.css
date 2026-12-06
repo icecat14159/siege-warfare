@@ -686,6 +686,173 @@ html, body {
   transition: width 0.25s ease;
 }
 
+/* Strategy Arrows & Calculator */
+.select-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-size: 12.5px;
+}
+
+.select-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.arrow-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.arrow-controls .select-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.arrow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.arrow-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.arrow-item-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.arrow-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  background: var(--bg-app);
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.calc-tabs .btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.calc-tabs .btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.calc-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calc-pane.hidden {
+  display: none;
+}
+
+.calc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calc-field label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.calc-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.calc-check-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.calc-check-chip input {
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.calc-check-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-result {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.calc-result-box {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-light);
+}
+
+.calc-result-highlight {
+  font-size: 15px;
+  font-weight: 700;
+  color: #38bdf8;
+  margin-bottom: 4px;
+}
+
+.calc-turn-list {
+  margin-top: 6px;
+  padding-left: 16px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  max-height: 130px;
+  overflow-y: auto;
+}
+
+.calc-turn-list li {
+  margin-bottom: 3px;
+}
+
 /* Toast */
 .toast {
   position: fixed;
