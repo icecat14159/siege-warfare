@@ -101,8 +101,8 @@
     selectedNodeId: null,
     mode: 'inspect', // 'inspect' | 'paint' | 'arrow'
     paintGuildId: null, // null = 空選（清除佔領）, or guildId
-    arrowGuildId: null,
     arrowSourceId: null,
+    pendingAirdropTargetId: null,
     showEdges: true,
     calcHighlight: null, // { pathEdges: Array<[string,string]>, highlightNodes: Set<string> }
     annihilationPlan: null, // { days: Array<{day, actions}>, currentDay: number, targetNodes: Set, timerId: number|null }
@@ -161,9 +161,12 @@
 
   const arrowCountBadge = document.getElementById('arrowCountBadge');
   const btnClearArrows = document.getElementById('btnClearArrows');
-  const arrowGuildSelect = document.getElementById('arrowGuildSelect');
-  const btnStartArrowMode = document.getElementById('btnStartArrowMode');
   const arrowListEl = document.getElementById('arrowList');
+
+  const airdropModal = document.getElementById('airdropModal');
+  const btnCloseAirdropModal = document.getElementById('btnCloseAirdropModal');
+  const airdropModalDesc = document.getElementById('airdropModalDesc');
+  const airdropGuildList = document.getElementById('airdropGuildList');
 
   const btnClearCalc = document.getElementById('btnClearCalc');
   const tabCalcSingle = document.getElementById('tabCalcSingle');
@@ -343,20 +346,52 @@
     return { p1x, p1y, p2x, p2y, angle };
   }
 
-  function drawSvgArrow(lines, pts, color, size = 46, outerW = 24, haloW = 17, innerW = 12, opacity = 1) {
+  function drawSvgArrow(lines, pts, color, options = {}) {
+    const {
+      opacity = 1,
+      arrowId = null,
+      title = '',
+      glow = true,
+      headSize = 34,
+    } = options;
     const { x1, y1, x2, y2 } = pts;
-    const head = buildArrowHeadPoints(x1, y1, x2, y2, size);
-    const baseX = x2 - (size * 0.62) * Math.cos(head.angle);
-    const baseY = y2 - (size * 0.62) * Math.sin(head.angle);
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const segCount = Math.max(2, Math.min(5, Math.floor(len / 95)));
+    const step = 1 / segCount;
 
-    lines.push(
-      `<g opacity="${opacity}">` +
-        `<line x1="${x1}" y1="${y1}" x2="${baseX}" y2="${baseY}" stroke="rgba(15,23,42,0.92)" stroke-width="${outerW}" stroke-linecap="round" />` +
-        `<line x1="${x1}" y1="${y1}" x2="${baseX}" y2="${baseY}" stroke="#ffffff" stroke-width="${haloW}" stroke-linecap="round" />` +
-        `<line x1="${x1}" y1="${y1}" x2="${baseX}" y2="${baseY}" stroke="${color}" stroke-width="${innerW}" stroke-linecap="round" />` +
-        `<polygon points="${x2},${y2} ${head.p1x},${head.p1y} ${head.p2x},${head.p2y}" fill="${color}" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" />` +
-      `</g>`
-    );
+    const hitAttrs = arrowId
+      ? `class="strategy-arrow-hit" data-arrow-id="${arrowId}"`
+      : '';
+    const filterAttr = glow ? 'filter="url(#arrowGlow)"' : '';
+
+    let inner = '';
+    if (arrowId) {
+      inner += `<title>${escapeHtml(title)}（點擊可撤銷）</title>`;
+      inner += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="44" stroke-linecap="round" />`;
+    }
+
+    for (let i = 0; i < segCount; i++) {
+      const tStart = i * step + step * 0.1;
+      const tEnd = (i + 1) * step - step * 0.06;
+      const sx = x1 + dx * tStart;
+      const sy = y1 + dy * tStart;
+      const ex = x1 + dx * tEnd;
+      const ey = y1 + dy * tEnd;
+
+      const head = buildArrowHeadPoints(sx, sy, ex, ey, headSize);
+      const baseX = ex - headSize * 0.58 * Math.cos(head.angle);
+      const baseY = ey - headSize * 0.58 * Math.sin(head.angle);
+
+      inner +=
+        `<line x1="${sx}" y1="${sy}" x2="${baseX}" y2="${baseY}" stroke="rgba(15,23,42,0.92)" stroke-width="18" stroke-linecap="round" />` +
+        `<line x1="${sx}" y1="${sy}" x2="${baseX}" y2="${baseY}" stroke="#ffffff" stroke-width="12" stroke-linecap="round" />` +
+        `<line x1="${sx}" y1="${sy}" x2="${baseX}" y2="${baseY}" stroke="${color}" stroke-width="7" stroke-linecap="round" />` +
+        `<polygon points="${ex},${ey} ${head.p1x},${head.p1y} ${head.p2x},${head.p2y}" fill="${color}" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round" />`;
+    }
+
+    lines.push(`<g ${hitAttrs} ${filterAttr} opacity="${opacity}">${inner}</g>`);
   }
 
   // Render SVG Connections, Strategy Arrows, and Calculator Highlights
@@ -364,7 +399,14 @@
     const selectedId = state.selectedNodeId;
     const neighborSet = selectedId ? new Set(ADJACENCY[selectedId]) : new Set();
 
-    const lines = [];
+    const lines = [
+      `<defs>
+        <filter id="arrowGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ffffff" flood-opacity="0.85" />
+          <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#facc15" flood-opacity="0.45" />
+        </filter>
+      </defs>`,
+    ];
 
     if (state.showEdges || selectedId) {
       EDGES.forEach(([aId, bId]) => {
@@ -412,7 +454,7 @@
           if (!guild) return;
           const pts = getArrowEndpoints({ fromId: act.fromId, toId: act.toId });
           if (!pts) return;
-          drawSvgArrow(lines, pts, guild.color, 44, 22, 16, 11, opacity);
+          drawSvgArrow(lines, pts, guild.color, { opacity, glow: isCurrent, headSize: 32 });
         });
       });
     } else {
@@ -441,7 +483,15 @@
         if (!guild) return;
         const pts = getArrowEndpoints(arrow);
         if (!pts) return;
-        drawSvgArrow(lines, pts, guild.color, 46, 24, 17, 12, 1);
+        const fromName = arrow.fromId ? NODE_MAP[arrow.fromId]?.name : '空降宣戰';
+        const toName = NODE_MAP[arrow.toId]?.name || '';
+        drawSvgArrow(lines, pts, guild.color, {
+          opacity: 1,
+          arrowId: arrow.id,
+          title: `${guild.name}：${fromName} ➔ ${toName}`,
+          glow: true,
+          headSize: 34,
+        });
       });
     }
 
@@ -557,44 +607,71 @@
     renderAll();
   }
 
-  function handleArrowNodeClick(nodeId) {
-    const guild = getGuildById(state.arrowGuildId);
-    if (!guild) {
-      showToast('請先在「戰略指示圖」面板選擇一個公會');
+  function openAirdropModal(targetNodeId) {
+    if (!state.guilds.length) {
+      showToast('請先在右側新增至少一個公會');
       return;
     }
-    const ownedNodes = NODES.filter((n) => state.occupations[n.id] === guild.id);
-    const clickedNode = NODE_MAP[nodeId];
+    const targetNode = NODE_MAP[targetNodeId];
+    state.pendingAirdropTargetId = targetNodeId;
+    airdropModalDesc.textContent = `對「${targetNode.name}」進行空降宣戰，請選擇進攻公會：`;
+    airdropGuildList.innerHTML = '';
 
-    // Special rule: guild has 0 occupied nodes -> can declare war on any low-tier node
-    if (ownedNodes.length === 0) {
-      if (clickedNode.tier !== 'low') {
-        showToast(`「${guild.name}」目前無據點，僅能對「低級據點」宣戰`);
-        return;
-      }
-      const dup = state.strategyArrows.some(
-        (a) => a.guildId === guild.id && a.fromId === null && a.toId === nodeId
-      );
-      if (dup) {
-        showToast('此宣戰指示已存在');
-        return;
-      }
-      state.strategyArrows.push({
-        id: `arr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        guildId: guild.id,
-        fromId: null,
-        toId: nodeId,
+    // Sort guilds with 0 nodes first for convenience
+    const sorted = [...state.guilds].sort((a, b) => {
+      const ca = NODES.filter((n) => state.occupations[n.id] === a.id).length;
+      const cb = NODES.filter((n) => state.occupations[n.id] === b.id).length;
+      return ca - cb;
+    });
+
+    sorted.forEach((g) => {
+      const ownedCnt = NODES.filter((n) => state.occupations[n.id] === g.id).length;
+      const btn = document.createElement('button');
+      btn.className = 'assign-btn';
+      btn.innerHTML = `<span class="neighbor-dot" style="background:${g.color};flex-shrink:0"></span><span>${escapeHtml(g.name)} (${ownedCnt})</span>`;
+      btn.addEventListener('click', () => {
+        const dup = state.strategyArrows.some(
+          (a) => a.guildId === g.id && a.fromId === null && a.toId === targetNodeId
+        );
+        if (dup) {
+          showToast('此空降宣戰指示已存在');
+          closeAirdropModal();
+          return;
+        }
+        state.strategyArrows.push({
+          id: `arr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          guildId: g.id,
+          fromId: null,
+          toId: targetNodeId,
+        });
+        closeAirdropModal();
+        saveState();
+        renderAll();
+        showToast(`已新增空降宣戰：${g.name} ➔ ${targetNode.name}`);
       });
-      saveState();
-      renderAll();
-      showToast(`已新增宣戰指示：${guild.name} ➔ ${clickedNode.name}`);
-      return;
-    }
+      airdropGuildList.appendChild(btn);
+    });
 
-    // Normal rule: pick source (owned) -> pick adjacent target (not owned by same guild)
+    airdropModal.classList.remove('hidden');
+  }
+
+  function closeAirdropModal() {
+    state.pendingAirdropTargetId = null;
+    airdropModal.classList.add('hidden');
+  }
+
+  function handleArrowNodeClick(nodeId) {
+    const clickedNode = NODE_MAP[nodeId];
+    const clickedOwnerId = state.occupations[nodeId] || null;
+
+    // Step 1: Selecting source node (or clicking unoccupied low-tier node for airdrop)
     if (!state.arrowSourceId) {
-      if (state.occupations[nodeId] !== guild.id) {
-        showToast(`請先點擊「${guild.name}」擁有的據點作為起點`);
+      if (!clickedOwnerId) {
+        if (clickedNode.tier === 'low') {
+          openAirdropModal(nodeId);
+        } else {
+          showToast('所選據點無所屬公會，該次指標建立無效（僅低級空地可空降宣戰）');
+        }
         return;
       }
       state.arrowSourceId = nodeId;
@@ -602,16 +679,26 @@
       return;
     }
 
+    // Clicking the same node cancels source selection
     if (state.arrowSourceId === nodeId) {
       state.arrowSourceId = null;
       renderAll();
       return;
     }
 
-    // Allow switching source if clicking another owned node
-    if (state.occupations[nodeId] === guild.id) {
-      state.arrowSourceId = nodeId;
+    const srcGuildId = state.occupations[state.arrowSourceId] || null;
+    if (!srcGuildId) {
+      state.arrowSourceId = null;
       renderAll();
+      showToast('起點據點無所屬公會，該次指標建立無效');
+      return;
+    }
+
+    // Same guild -> invalid
+    if (clickedOwnerId === srcGuildId) {
+      state.arrowSourceId = null;
+      renderAll();
+      showToast('先、後據點屬於同公會，該次指標建立無效');
       return;
     }
 
@@ -621,7 +708,7 @@
     }
 
     const dup = state.strategyArrows.some(
-      (a) => a.guildId === guild.id && a.fromId === state.arrowSourceId && a.toId === nodeId
+      (a) => a.guildId === srcGuildId && a.fromId === state.arrowSourceId && a.toId === nodeId
     );
     if (dup) {
       showToast('此戰略指示箭頭已存在');
@@ -631,16 +718,17 @@
     }
 
     const fromNode = NODE_MAP[state.arrowSourceId];
+    const srcGuild = getGuildById(srcGuildId);
     state.strategyArrows.push({
       id: `arr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      guildId: guild.id,
+      guildId: srcGuildId,
       fromId: state.arrowSourceId,
       toId: nodeId,
     });
     state.arrowSourceId = null;
     saveState();
     renderAll();
-    showToast(`已新增戰略指示：${fromNode.name} ➔ ${clickedNode.name}`);
+    showToast(`已新增戰略指示（${srcGuild?.name || ''}）：${fromNode.name} ➔ ${clickedNode.name}`);
   }
 
   // Render Guild List
@@ -895,30 +983,8 @@
     state.strategyArrows = state.strategyArrows.filter((a) => getGuildById(a.guildId) && NODE_MAP[a.toId]);
     arrowCountBadge.textContent = String(state.strategyArrows.length);
 
-    // Populate guild select
-    const prevVal = state.arrowGuildId;
-    arrowGuildSelect.innerHTML = '';
-    if (!state.guilds.length) {
-      arrowGuildSelect.innerHTML = '<option value="">請先新增公會</option>';
-      state.arrowGuildId = null;
-    } else {
-      state.guilds.forEach((g) => {
-        const opt = document.createElement('option');
-        opt.value = g.id;
-        opt.textContent = g.name;
-        arrowGuildSelect.appendChild(opt);
-      });
-      if (prevVal && getGuildById(prevVal)) {
-        arrowGuildSelect.value = prevVal;
-        state.arrowGuildId = prevVal;
-      } else {
-        state.arrowGuildId = state.guilds[0].id;
-        arrowGuildSelect.value = state.arrowGuildId;
-      }
-    }
-
     if (!state.strategyArrows.length) {
-      arrowListEl.innerHTML = `<p class="empty-hint">選擇公會後點擊「開始繪製」，可從該公會據點畫箭頭至鄰近非該公會據點（若無據點可對任意低級據點宣戰）。</p>`;
+      arrowListEl.innerHTML = `<p class="empty-hint">切換至「🏹 戰略指示」模式後，直接點擊起點據點再點目標據點即可畫箭頭（點擊空地低級據點可空降宣戰；點擊地圖箭頭可直接撤銷）。</p>`;
       return;
     }
 
@@ -1218,12 +1284,18 @@
     });
   }
 
-  // Multi-guild annihilation minimum days simulation
+  const TIER_WEIGHT = {
+    high: 5,
+    mid: 3,
+    low: 1,
+  };
+
+  // Multi-guild annihilation minimum days simulation with tier weights & encirclement-first logic
   function computeAnnihilationMinTurns() {
     const allyIds = Array.from(calcAllyCheckboxes.querySelectorAll('input:checked')).map((el) => el.value);
     const enemyIds = Array.from(calcEnemyCheckboxes.querySelectorAll('input:checked')).map((el) => el.value);
     const limitPerDay = Number(calcRuleLimit.value) || 2;
-    const includeNeutral = chkIncludeNeutral.checked;
+    const captureAllNeutral = chkIncludeNeutral.checked;
 
     if (!allyIds.length || !enemyIds.length) {
       showToast('請至少各選取 1 個我方同盟公會與敵對公會');
@@ -1237,8 +1309,19 @@
 
     const allySet = new Set(allyIds);
     const enemySet = new Set(enemyIds);
-    const targetNodes = new Set(
+
+    // Target nodes: all enemy nodes, plus all unoccupied nodes if captureAllNeutral is checked.
+    // Even if captureAllNeutral is unchecked, unoccupied nodes can still be captured as stepping stones / encirclement points.
+    const enemyNodes = new Set(
       NODES.filter((n) => enemySet.has(state.occupations[n.id])).map((n) => n.id)
+    );
+    const targetNodes = new Set(
+      NODES.filter((n) => {
+        const owner = state.occupations[n.id] || null;
+        if (enemySet.has(owner)) return true;
+        if (!owner && captureAllNeutral) return true;
+        return false;
+      }).map((n) => n.id)
     );
 
     stopAnnihilationPlayback();
@@ -1247,7 +1330,7 @@
     if (targetNodes.size === 0) {
       state.annihilationPlan = null;
       renderSvg();
-      calcAnnihilateResult.innerHTML = `<div class="calc-result-box"><div class="calc-result-highlight">0 天（敵方目前無任何據點）</div></div>`;
+      calcAnnihilateResult.innerHTML = `<div class="calc-result-box"><div class="calc-result-highlight">0 天（目前無須攻佔任何目標據點）</div></div>`;
       return;
     }
 
@@ -1261,14 +1344,16 @@
 
     const isOwnedByAlly = (nodeId) => allyIds.some((gId) => allyTerritories[gId].has(nodeId));
 
-    // Only enemy nodes (or unoccupied nodes when includeNeutral=true) may be attacked/traversed.
+    // Unoccupied nodes are ALWAYS attackable/capturable (for advancing frontline or sealing escape routes).
     // Nodes owned by non-enemy third-party guilds are strictly impassable!
     const isAttackableNode = (nodeId) => {
       if (isOwnedByAlly(nodeId)) return false;
       const owner = state.occupations[nodeId] || null;
-      if (!owner) return includeNeutral;
+      if (!owner) return true;
       return enemySet.has(owner);
     };
+
+    const isUnoccupiedNow = (nodeId) => !isOwnedByAlly(nodeId) && !state.occupations[nodeId];
 
     // BFS distance through attackable nodes only to nearest remaining target node
     const distToNearestTarget = (startId, remainingTargets) => {
@@ -1288,7 +1373,31 @@
       return Infinity;
     };
 
+    // Count how many unoccupied escape nodes are reachable from remaining enemies
+    const countEnemyEscapeReach = (remainingEnemySet, extraBlockedId = null) => {
+      const visited = new Set();
+      const q = [];
+      remainingEnemySet.forEach((eId) => {
+        visited.add(eId);
+        q.push(eId);
+      });
+      let escapeCount = 0;
+      while (q.length) {
+        const cur = q.shift();
+        for (const nb of ADJACENCY[cur]) {
+          if (visited.has(nb) || nb === extraBlockedId) continue;
+          if (isUnoccupiedNow(nb)) {
+            visited.add(nb);
+            escapeCount++;
+            q.push(nb);
+          }
+        }
+      }
+      return escapeCount;
+    };
+
     const remaining = new Set(targetNodes);
+    const remainingEnemies = new Set(enemyNodes);
     const days = [];
     let dayCount = 0;
     const MAX_DAYS = 25;
@@ -1299,12 +1408,13 @@
       const dayTextParts = [];
       const claimedThisDay = new Set();
 
+      const baseEscapeReach = countEnemyEscapeReach(remainingEnemies);
+
       allyIds.forEach((gId) => {
         const owned = allyTerritories[gId];
         let candidates = [];
 
         if (owned.size === 0) {
-          // 0-node guild can declare war on any attackable low-tier node
           candidates = NODES.filter(
             (n) => n.tier === 'low' && isAttackableNode(n.id) && !claimedThisDay.has(n.id)
           ).map((n) => ({ nodeId: n.id, fromId: null }));
@@ -1320,32 +1430,60 @@
           });
         }
 
-        candidates.sort((a, b) => {
-          const da = distToNearestTarget(a.nodeId, remaining);
-          const db = distToNearestTarget(b.nodeId, remaining);
-          if (da !== db) return da - db;
-          const degA = ADJACENCY[a.nodeId].filter((nb) => remaining.has(nb)).length;
-          const degB = ADJACENCY[b.nodeId].filter((nb) => remaining.has(nb)).length;
-          return degB - degA;
-        });
+        // Score candidates:
+        // 1. Must be able to reach at least one remaining target (d < Infinity)
+        // 2. Encirclement & escape-route sealing: unoccupied nodes adjacent to enemies or that cut enemy escape reach
+        // 3. Distance to nearest remaining target
+        // 4. Node tier weight (high=5, mid=3, low=1) + strategic target value
+        const scored = candidates
+          .map((cand) => {
+            const d = distToNearestTarget(cand.nodeId, remaining);
+            if (d === Infinity) return null;
+
+            const node = NODE_MAP[cand.nodeId];
+            const tierW = TIER_WEIGHT[node.tier] || 1;
+            const adjEnemyCnt = ADJACENCY[cand.nodeId].filter((nb) => remainingEnemies.has(nb)).length;
+            const isNeutralEscapeSeal = isUnoccupiedNow(cand.nodeId) && adjEnemyCnt > 0;
+            const escapeReduction = isUnoccupiedNow(cand.nodeId)
+              ? baseEscapeReach - countEnemyEscapeReach(remainingEnemies, cand.nodeId)
+              : 0;
+
+            // Encirclement bonus: sealing enemy escape routes & choke points first before collapsing inward
+            const encirclementScore =
+              (isNeutralEscapeSeal ? 8 + adjEnemyCnt * 4 : 0) +
+              escapeReduction * 3;
+
+            // Target priority: enemy nodes with escape routes sealed or inner targets
+            const isTarget = remaining.has(cand.nodeId) ? 1 : 0;
+            const distScore = -d * 10;
+            const totalScore = encirclementScore + distScore + tierW * 2.5 + isTarget * 4;
+
+            return { cand, totalScore, isNeutralEscapeSeal };
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.totalScore - a.totalScore);
 
         const picks = [];
-        for (const cand of candidates) {
+        for (const item of scored) {
           if (picks.length >= limitPerDay) break;
-          const d = distToNearestTarget(cand.nodeId, remaining);
-          if (d === Infinity) continue;
-          picks.push(cand);
-          claimedThisDay.add(cand.nodeId);
+          picks.push(item);
+          claimedThisDay.add(item.cand.nodeId);
         }
 
         if (picks.length) {
           const g = getGuildById(gId);
-          picks.forEach((p) => {
-            owned.add(p.nodeId);
-            remaining.delete(p.nodeId);
-            dayActions.push({ guildId: gId, fromId: p.fromId, toId: p.nodeId });
+          picks.forEach(({ cand }) => {
+            owned.add(cand.nodeId);
+            remaining.delete(cand.nodeId);
+            remainingEnemies.delete(cand.nodeId);
+            dayActions.push({ guildId: gId, fromId: cand.fromId, toId: cand.nodeId });
           });
-          dayTextParts.push(`${g.name} 攻佔 ${picks.map((p) => NODE_MAP[p.nodeId].name).join('、')}`);
+          const labelList = picks
+            .map(({ cand, isNeutralEscapeSeal }) =>
+              isNeutralEscapeSeal ? `${NODE_MAP[cand.nodeId].name}(封鎖)` : NODE_MAP[cand.nodeId].name
+            )
+            .join('、');
+          dayTextParts.push(`${g.name} 攻佔 ${labelList}`);
         }
       });
 
@@ -1362,7 +1500,7 @@
       currentDay: days.length > 0 ? 1 : 0,
       targetNodes,
       limitPerDay,
-      includeNeutral,
+      includeNeutral: captureAllNeutral,
       unreachable: remaining.size > 0,
       timerId: null,
     };
@@ -1383,18 +1521,12 @@
         ? `快速塗色中：點擊據點指派給「${g.name}」`
         : '快速塗色中（空選）：點擊據點將清除佔領狀態';
     } else if (state.mode === 'arrow') {
-      const g = state.arrowGuildId ? getGuildById(state.arrowGuildId) : null;
-      if (!g) {
-        mapHint.textContent = '戰略指示模式：請先在右側「戰略指示圖」選擇公會';
+      if (!state.arrowSourceId) {
+        mapHint.textContent = '戰略指示：點擊已佔領據點為起點（或點低級空地空降宣戰；點箭頭可撤銷）';
       } else {
-        const ownedCount = NODES.filter((n) => state.occupations[n.id] === g.id).length;
-        if (ownedCount === 0) {
-          mapHint.textContent = `戰略指示（${g.name} 無據點）：點擊任意「低級據點」進行宣戰`;
-        } else if (!state.arrowSourceId) {
-          mapHint.textContent = `戰略指示（${g.name}）：請先點擊我方據點作為起點`;
-        } else {
-          mapHint.textContent = `戰略指示（${NODE_MAP[state.arrowSourceId].name} 出發）：請點擊相鄰的非我方據點`;
-        }
+        const srcNode = NODE_MAP[state.arrowSourceId];
+        const srcGuild = getGuildById(state.occupations[state.arrowSourceId]);
+        mapHint.textContent = `戰略指示（${srcNode.name} · ${srcGuild?.name || ''}）：請點擊相鄰的非同公會據點`;
       }
     } else {
       mapHint.textContent = '滾輪縮放、拖曳平移 · 點擊據點查看詳細資訊，點擊空白處可空選';
@@ -1456,54 +1588,76 @@
       ctx.fillText(guild.name, x + w / 2, y + h / 2 + 1, w - 12);
     });
 
-    // Draw bolder strategy arrows onto exported PNG (calcHighlight/annihilationPlan are excluded)
+    // Draw multi-segment glowing strategy arrows onto exported PNG (calcHighlight/annihilationPlan are excluded)
     state.strategyArrows.forEach((arrow) => {
       const guild = getGuildById(arrow.guildId);
       if (!guild) return;
       const pts = getArrowEndpoints(arrow);
       if (!pts) return;
       const { x1, y1, x2, y2 } = pts;
-      const head = buildArrowHeadPoints(x1, y1, x2, y2, 46);
-      const baseX = x2 - 28 * Math.cos(head.angle);
-      const baseY = y2 - 28 * Math.sin(head.angle);
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const segCount = Math.max(2, Math.min(5, Math.floor(len / 95)));
+      const step = 1 / segCount;
+      const headSize = 34;
 
-      // Outer dark stroke
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.lineWidth = 24;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(baseX, baseY);
-      ctx.stroke();
+      ctx.save();
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 14;
 
-      // White halo
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 17;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(baseX, baseY);
-      ctx.stroke();
+      for (let i = 0; i < segCount; i++) {
+        const tStart = i * step + step * 0.1;
+        const tEnd = (i + 1) * step - step * 0.06;
+        const sx = x1 + dx * tStart;
+        const sy = y1 + dy * tStart;
+        const ex = x1 + dx * tEnd;
+        const ey = y1 + dy * tEnd;
 
-      // Inner colored stroke
-      ctx.strokeStyle = guild.color;
-      ctx.lineWidth = 12;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(baseX, baseY);
-      ctx.stroke();
+        const head = buildArrowHeadPoints(sx, sy, ex, ey, headSize);
+        const baseX = ex - headSize * 0.58 * Math.cos(head.angle);
+        const baseY = ey - headSize * 0.58 * Math.sin(head.angle);
 
-      // Arrowhead
-      ctx.fillStyle = guild.color;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(head.p1x, head.p1y);
-      ctx.lineTo(head.p2x, head.p2y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+        // Outer dark stroke
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(baseX, baseY);
+        ctx.stroke();
+
+        // White halo
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(baseX, baseY);
+        ctx.stroke();
+
+        // Inner colored stroke
+        ctx.strokeStyle = guild.color;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(baseX, baseY);
+        ctx.stroke();
+
+        // Arrowhead
+        ctx.fillStyle = guild.color;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(head.p1x, head.p1y);
+        ctx.lineTo(head.p2x, head.p2y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
     });
 
     // Draw right-side Strategy Report panel
@@ -1636,24 +1790,26 @@
   btnModeArrow.addEventListener('click', () => {
     state.mode = 'arrow';
     state.arrowSourceId = null;
-    if (!state.arrowGuildId && state.guilds.length) {
-      state.arrowGuildId = state.guilds[0].id;
-    }
     renderAll();
   });
 
-  arrowGuildSelect.addEventListener('change', () => {
-    state.arrowGuildId = arrowGuildSelect.value || null;
-    state.arrowSourceId = null;
-    updateModeUI();
-    renderSvg();
+  mapSvg.addEventListener('click', (e) => {
+    const hit = e.target.closest?.('.strategy-arrow-hit');
+    if (!hit || view.dragMoved) return;
+    e.stopPropagation();
+    const arrowId = hit.dataset.arrowId;
+    const target = state.strategyArrows.find((a) => a.id === arrowId);
+    if (!target) return;
+    state.strategyArrows = state.strategyArrows.filter((a) => a.id !== arrowId);
+    saveState();
+    renderAll();
+    const toName = NODE_MAP[target.toId]?.name || '';
+    showToast(`已撤銷戰略指示（➔ ${toName}）`);
   });
 
-  btnStartArrowMode.addEventListener('click', () => {
-    state.mode = 'arrow';
-    state.arrowSourceId = null;
-    state.arrowGuildId = arrowGuildSelect.value || null;
-    renderAll();
+  btnCloseAirdropModal.addEventListener('click', closeAirdropModal);
+  airdropModal.addEventListener('click', (e) => {
+    if (e.target === airdropModal) closeAirdropModal();
   });
 
   btnClearArrows.addEventListener('click', () => {
@@ -1781,7 +1937,6 @@
         state.occupations = parsed.occupations;
         state.strategyArrows = Array.isArray(parsed.strategyArrows) ? parsed.strategyArrows : [];
         state.paintGuildId = state.guilds[0]?.id ?? null;
-        state.arrowGuildId = state.guilds[0]?.id ?? null;
         saveState();
         renderAll();
         showToast('已成功匯入配置檔');

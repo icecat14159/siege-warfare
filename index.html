@@ -161,12 +161,8 @@
               清除箭頭
             </button>
           </div>
-          <div class="arrow-controls">
-            <select id="arrowGuildSelect" class="select-input" title="選擇要繪製戰略指示的公會"></select>
-            <button id="btnStartArrowMode" class="btn btn-xs btn-primary">開始繪製</button>
-          </div>
           <div id="arrowList" class="arrow-list">
-            <p class="empty-hint">選擇公會後點擊「開始繪製」，可從該公會據點畫箭頭至鄰近非該公會據點（若無據點可對任意低級據點宣戰）。</p>
+            <p class="empty-hint">切換至「🏹 戰略指示」模式後，直接點擊起點據點再點目標據點即可畫箭頭（點擊空地低級據點可空降宣戰；點擊地圖箭頭可直接撤銷）。</p>
           </div>
         </section>
 
@@ -205,9 +201,9 @@
                 <option value="3">正式賽（每日最多 3 個據點）</option>
               </select>
             </div>
-            <label class="toggle-chip" title="勾選後可經過或攻佔「未佔領」據點作為跳板；取消勾選則不可經過未佔領據點">
-              <input type="checkbox" id="chkIncludeNeutral" checked />
-              <span>將「未佔領」納入計算（可經過）</span>
+            <label class="toggle-chip" title="勾選後將所有「未佔領」據點也列入必須攻佔的目標；未勾選時僅須殲滅敵對公會，但仍會攻佔要地未佔領據點以推進戰線">
+              <input type="checkbox" id="chkIncludeNeutral" />
+              <span>考慮攻佔所有「未佔領」據點</span>
             </label>
             <div class="calc-field">
               <label>我方同盟公會（可複選）</label>
@@ -223,6 +219,18 @@
         </section>
       </aside>
     </main>
+  </div>
+
+  <!-- Airdrop War Declaration Modal -->
+  <div id="airdropModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="airdropModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="airdropModalTitle">🪂 空降宣戰設定</h3>
+        <button id="btnCloseAirdropModal" class="btn btn-xs">✕</button>
+      </div>
+      <p id="airdropModalDesc" class="modal-desc">請選擇要對該低級據點進行空降宣戰的進攻公會：</p>
+      <div id="airdropGuildList" class="assign-grid"></div>
+    </div>
   </div>
 
   <!-- Toast notification -->
